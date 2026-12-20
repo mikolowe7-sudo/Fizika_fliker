@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Физика дорог: Фликеры</title>
+<style>
+  *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  body{margin:0;padding:12px;background:#f0f4f8;color:#1e293b;display:flex;justify-content:center}
+  .app{width:100%;max-width:460px;background:#fff;border-radius:18px;padding:16px;box-shadow:0 8px 24px rgba(15,23,42,.08)}
+  .badge{display:inline-block;background:#fef08a;color:#854d0e;font-weight:700;font-size:12px;padding:4px 10px;border-radius:20px;margin-bottom:6px}
+  h1{margin:0 0 6px;font-size:20px;color:#0f172a}
+  .subtitle{margin:0 0 12px;font-size:13px;color:#475569;line-height:1.4}
+  .canvas-wrap{width:100%;background:#090d16;border-radius:12px;overflow:hidden;margin-bottom:10px;border:2px solid #0f172a}
+  canvas{display:block;width:100%;height:190px}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;margin-bottom:10px;color:#475569}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  .control{margin-bottom:10px;background:#f8fafc;padding:9px 12px;border-radius:10px;border:1px solid #e2e8f0}
+  .control-head{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:4px}
+  .val{color:#2563eb;font-weight:700}
+  input[type="range"]{width:100%;accent-color:#2563eb;cursor:pointer}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+  .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:12px}
+  .btn-opt{padding:8px 4px;border:1.5px solid #cbd5e1;background:#fff;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;text-align:center}
+  .btn-opt.active{border-color:#2563eb;background:#eff6ff;color:#1d4ed8}
+  .btn-go{width:100%;padding:13px;background:#2563eb;color:#fff;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer}
+  .btn-go:disabled{background:#94a3b8}
+  .result{margin-top:12px;padding:12px;border-radius:12px;font-size:13px;line-height:1.45;display:none}
+  .result.ok{display:block;background:#dcfce7;border:1px solid #86efac;color:#166534}
+  .result.fail{display:block;background:#fee2e2;border:1px solid #fca5a5;color:#991b1b}
+  .formula-note{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(0,0,0,.15);font-size:12px}
+  .footer{margin-top:12px;text-align:center;font-size:11px;color:#94a3b8}
+</style>
+</head>
+<body>
+<div class="app">
+  <span class="badge">ФИЗИКА ДОРОГ • ГЕКС «ФЛИКЕРЫ»</span>
+  <h1>Увидит ли водитель пешехода ночью?</h1>
+  <p class="subtitle">Проверь закон отражения света (α = β): выбери одежду, режим фар и скорость автомобиля!</p>
+  <div class="canvas-wrap"><canvas id="c" width="400" height="190"></canvas></div>
+  <div class="legend">
+    <span><i class="dot" style="background:#fef08a"></i>Свет фар</span>
+    <span><i class="dot" style="background:#22c55e"></i>Отражённый луч от фликера (α = β)</span>
+  </div>
+  <div class="grid3" id="clothGrp">
+    <button class="btn-opt active" data-c="dark">🧥 Тёмная одежда</button>
+    <button class="btn-opt" data-c="light">👕 Светлая одежда</button>
+    <button class="btn-opt" data-c="fliker">✨ С фликером!</button>
+  </div>
+  <div class="grid2" id="beamGrp">
+    <button class="btn-opt active" data-b="low">🔦 Ближний свет</button>
+    <button class="btn-opt" data-b="high">🔆 Дальний свет</button>
+  </div>
+  <div class="control">
+    <div class="control-head"><span>Скорость автомобиля (v):</span><span class="val" id="vOut">60 км/ч (16.7 м/с)</span></div>
+    <input type="range" id="vR" min="40" max="90" step="5" value="60">
+  </div>
+  <button class="btn-go" id="go">🚗 Проверить видимость!</button>
+  <div class="result" id="res"></div>
+  <div class="footer">ГУО «Гимназия № 4 г. Витебска имени М.И. Денисенко»</div>
+</div>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d'),vR=document.getElementById('vR'),vOut=document.getElementById('vOut'),go=document.getElementById('go'),res=document.getElementById('res');
+let cloth='dark',beam='low',anim=null;
+function getVis(){
+  if(cloth==='dark')return beam==='low'?30:80;
+  if(cloth==='light')return beam==='low'?50:120;
+  return beam==='low'?150:350;
+}
+function getStop(){
+  const v=+vR.value/3.6;
+  return v*1.0+(v*v)/(2*0.65*9.8);
+}
+vR.oninput=()=>{
+  const v=+vR.value;
+  vOut.textContent=v+' км/ч ('+(v/3.6).toFixed(1)+' м/с)';
+  if(!anim)draw(25,false);
+};
+document.querySelectorAll('#clothGrp .btn-opt').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#clothGrp .btn-opt').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');cloth=b.dataset.c;if(!anim)draw(25,false);
+});
+document.querySelectorAll('#beamGrp .btn-opt').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#beamGrp .btn-opt').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');beam=b.dataset.b;if(!anim)draw(25,false);
+});
+function draw(carX,spotted){
+  const vis=getVis();
+  ctx.fillStyle='#090d16';ctx.fillRect(0,0,400,190);
+  // Звёзды и луна
+  ctx.fillStyle='#fef08a';ctx.beginPath();ctx.arc(355,30,12,0,6.28);ctx.fill();
+  // Асфальт
+  ctx.fillStyle='#1e293b';ctx.fillRect(0,130,400,60);
+  ctx.strokeStyle='#64748b';ctx.setLineDash([12,12]);ctx.beginPath();ctx.moveTo(0,160);ctx.lineTo(400,160);ctx.stroke();ctx.setLineDash([]);
+  // Пешеход справа (x = 345)
+  const px=345,py=108;
+  ctx.fillStyle=cloth==='dark'?'#1e293b':cloth==='light'?'#e2e8f0':'#334155';
+  ctx.fillRect(px-7,py,14,26);
+  ctx.fillStyle='#fcd34d';ctx.beginPath();ctx.arc(px,py-7,6,0,6.28);ctx.fill();
+  if(cloth==='fliker'){
+    ctx.fillStyle='#a3e635';ctx.beginPath();ctx.arc(px-4,py+12,4.5,0,6.28);ctx.fill();
+  }
+  // Конус света фар от машины
+  const coneLen=beam==='low'?140:260;
+  const grad=ctx.createLinearGradient(carX+52,124,carX+52+coneLen,124);
+  grad.addColorStop(0,'rgba(254,240,138,0.55)');
+  grad.addColorStop(1,'rgba(254,240,138,0)');
+  ctx.fillStyle=grad;
+  ctx.beginPath();ctx.moveTo(carX+52,120);ctx.lineTo(carX+52+coneLen,88);ctx.lineTo(carX+52+coneLen,142);ctx.lineTo(carX+52,130);ctx.fill();
+  // Отражённый луч от фликера (уголковый отражатель)
+  if(cloth==='fliker'){
+    ctx.strokeStyle='#4ade80';ctx.lineWidth=2.5;ctx.setLineDash([5,4]);
+    ctx.beginPath();ctx.moveTo(px-4,py+12);ctx.lineTo(carX+48,116);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#a3e635';ctx.beginPath();ctx.arc(px-4,py+12,7,0,6.28);ctx.fill();
+  }
+  // Восклицательный знак, если водитель заметил пешехода
+  if(spotted){
+    ctx.fillStyle='#ef4444';ctx.font='bold 18px sans-serif';ctx.fillText('❗',carX+20,96);
+  }
+  // Машина
+  ctx.fillStyle='#3b82f6';ctx.fillRect(carX,112,54,20);
+  ctx.fillStyle='#93c5fd';ctx.fillRect(carX+10,101,30,12);
+  ctx.fillStyle='#0f172a';
+  ctx.beginPath();ctx.arc(carX+12,134,7,0,6.28);ctx.fill();
+  ctx.beginPath();ctx.arc(carX+42,134,7,0,6.28);ctx.fill();
+  // Инфо-плашка сверху
+  ctx.fillStyle='rgba(15,23,42,0.85)';ctx.fillRect(10,10,225,24);
+  ctx.fillStyle='#f8fafc';ctx.font='bold 11px sans-serif';
+  ctx.fillText('Видимость пешехода: '+vis+' м',18,26);
+}
+go.onclick=()=>{
+  if(anim)return;go.disabled=true;res.style.display='none';
+  const vis=getVis(),stopD=getStop(),safe=vis>=stopD;
+  let x=25;
+  const spotX=safe?110:215;
+  const endX=safe?255:312;
+  function step(){
+    x+=3.2;
+    draw(x,x>=spotX);
+    if(x<endX)anim=requestAnimationFrame(step);
+    else{
+      anim=null;go.disabled=false;
+      res.className='result '+(safe?'ok':'fail');res.style.display='block';
+      res.innerHTML=`<b>${safe?'✅ Водитель заметил пешехода вовремя!':'⚠️ Опасно! Дистанции видимости не хватило!'}</b><br>• Водитель видит пешехода за: <b>${vis} м</b><br>• Остановочный путь авто при ${vR.value} км/ч: <b>${stopD.toFixed(1)} м</b><div class="formula-note">💡 <b>Физика процесса:</b> ${cloth==='fliker'?'Фликер работает как уголковый отражатель (закон отражения света α = β) и возвращает луч строго в глаза водителю за 150–350 м!':cloth==='dark'?'Тёмная ткань поглощает до 90% световых лучей — водитель замечает силуэт слишком поздно!':'Светлая ткань рассеивает свет во все стороны (диффузное отражение), поэтому видна лучше тёмной, но хуже фликера.'}</div>`;
+    }
+  }
+  anim=requestAnimationFrame(step);
+};
+draw(25,false);
+</script>
+</body>
+</html>
